@@ -1,152 +1,116 @@
-// ===== Admin Panel - localStorage based auth (demo) =====
-// Data localStorage mein "adminAuth" key ke andar save hota hai.
+// ---------- Sample data (later replaced by API / admin panel data) ----------
+const products = [
+  { id: 1, name: "Wireless Headphones", type: "product", price: 4500, icon: "🎧", bg: "from-indigo-100 to-blue-200" },
+  { id: 2, name: "Smart Watch", type: "product", price: 7800, icon: "⌚", bg: "from-teal-100 to-emerald-200" },
+  { id: 3, name: "Leather Backpack", type: "product", price: 3200, icon: "🎒", bg: "from-amber-100 to-orange-200" },
+  { id: 4, name: "Website Design Service", type: "service", price: 15000, icon: "🎨", bg: "from-pink-100 to-rose-200" },
+  { id: 5, name: "SEO Optimization", type: "service", price: 9000, icon: "📈", bg: "from-violet-100 to-purple-200" },
+  { id: 6, name: "Mobile App Consultation", type: "service", price: 5000, icon: "📱", bg: "from-sky-100 to-cyan-200" }
+];
 
-const STORAGE_KEY = "adminAuth";
-const SESSION_KEY = "adminSession";
-const DEFAULT_USER = "admin";
-const DEFAULT_PASS = "admin123";
+// ---------- State (saved in localStorage) ----------
+let cart = JSON.parse(localStorage.getItem("uhub_cart") || "[]");
+let currentFilter = "all";
 
-// ---------- Helpers ----------
-function loadAuth() {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw) return JSON.parse(raw);
-  // Pehli baar: default admin banayein
-  const initial = {
-    username: DEFAULT_USER,
-    password: DEFAULT_PASS,
-    recoveryCode: generateCode(),
-  };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
-  return initial;
+// ---------- DOM helpers ----------
+const $ = (sel) => document.querySelector(sel);
+const grid = $("#productGrid");
+const cartCount = $("#cartCount");
+
+// ---------- Render products ----------
+function renderProducts() {
+  const q = $("#searchInput").value.trim().toLowerCase();
+
+  const filtered = products.filter((p) => {
+    const matchType = currentFilter === "all" || p.type === currentFilter;
+    const matchSearch = p.name.toLowerCase().includes(q);
+    return matchType && matchSearch;
+  });
+
+  grid.innerHTML = filtered.map((p) => `
+    <article class="product-card">
+      <div class="img bg-gradient-to-br ${p.bg}">${p.icon}</div>
+      <div class="body">
+        <span class="type">${p.type}</span>
+        <h3>${p.name}</h3>
+        <p class="price">PKR ${p.price.toLocaleString()}</p>
+        <div class="add-btn">
+          <button data-id="${p.id}">Add to Cart</button>
+        </div>
+      </div>
+    </article>
+  `).join("");
+
+  $("#noResults").classList.toggle("hidden", filtered.length > 0);
 }
 
-function saveAuth(auth) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
+// ---------- Cart ----------
+function updateCartCount() {
+  const total = cart.reduce((sum, item) => sum + item.qty, 0);
+  cartCount.textContent = total;
 }
 
-function generateCode() {
-  // Example: AB7K-29QX-M4PD
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let out = "";
-  for (let i = 0; i < 12; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
-    if (i === 3 || i === 7) out += "-";
-  }
-  return out;
+function addToCart(id) {
+  const product = products.find((p) => p.id === id);
+  if (!product) return;
+  const item = cart.find((i) => i.id === id);
+  if (item) item.qty += 1;
+  else cart.push({ id, name: product.name, price: product.price, qty: 1 });
+  localStorage.setItem("uhub_cart", JSON.stringify(cart));
+  updateCartCount();
+  alert(`"${product.name}" cart mein add ho gaya.`);
 }
 
-function showScreen(id) {
-  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
-  document.getElementById(id).classList.add("active");
+// ---------- Theme (light / dark) ----------
+function applyTheme(mode) {
+  document.documentElement.classList.toggle("dark", mode === "dark");
+  $("#themeToggle").textContent = mode === "dark" ? "☀️" : "🌙";
 }
 
-function setMsg(id, text, type) {
-  const el = document.getElementById(id);
-  el.textContent = text;
-  el.className = "msg " + (type || "");
+function initTheme() {
+  const saved = localStorage.getItem("uhub_theme") || "light";
+  applyTheme(saved);
+  $("#themeToggle").addEventListener("click", () => {
+    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+    localStorage.setItem("uhub_theme", next);
+    applyTheme(next);
+  });
 }
 
-// ---------- Init ----------
-const auth = loadAuth();
+// ---------- Events ----------
+document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
+  $("#year").textContent = new Date().getFullYear();
+  renderProducts();
+  updateCartCount();
 
-function renderRecoveryCode() {
-  document.getElementById("recovery-code-display").textContent = loadAuth().recoveryCode;
-}
+  $("#searchInput").addEventListener("input", renderProducts);
 
-function init() {
-  if (sessionStorage.getItem(SESSION_KEY) === "1") {
-    renderRecoveryCode();
-    showScreen("dashboard-screen");
-  } else {
-    showScreen("login-screen");
-  }
-}
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentFilter = btn.dataset.filter;
+      renderProducts();
+    });
+  });
 
-// ---------- Login ----------
-document.getElementById("login-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const user = document.getElementById("login-username").value.trim();
-  const pass = document.getElementById("login-password").value;
-  const data = loadAuth();
+  grid.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-id]");
+    if (btn) addToCart(Number(btn.dataset.id));
+  });
 
-  if (user === data.username && pass === data.password) {
-    sessionStorage.setItem(SESSION_KEY, "1");
-    setMsg("login-msg", "");
-    document.getElementById("login-form").reset();
-    renderRecoveryCode();
-    showScreen("dashboard-screen");
-  } else {
-    setMsg("login-msg", "Username ya password galat hai.", "error");
-  }
+  $("#contactForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    $("#formMsg").classList.remove("hidden");
+    e.target.reset();
+    setTimeout(() => $("#formMsg").classList.add("hidden"), 3000);
+  });
+
+  $("#newsletterForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    $("#newsMsg").classList.remove("hidden");
+    e.target.reset();
+    setTimeout(() => $("#newsMsg").classList.add("hidden"), 3000);
+  });
 });
-
-// ---------- Forgot / Reset ----------
-document.getElementById("show-forgot").addEventListener("click", () => {
-  setMsg("reset-msg", "");
-  showScreen("forgot-screen");
-});
-
-document.getElementById("back-login").addEventListener("click", () => {
-  showScreen("login-screen");
-});
-
-document.getElementById("reset-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const code = document.getElementById("reset-code").value.trim().toUpperCase();
-  const newPass = document.getElementById("reset-new").value;
-  const data = loadAuth();
-
-  if (code !== data.recoveryCode) {
-    setMsg("reset-msg", "Recovery code galat hai.", "error");
-    return;
-  }
-  if (newPass.length < 6) {
-    setMsg("reset-msg", "Password kam se kam 6 characters ka hona chahiye.", "error");
-    return;
-  }
-
-  data.password = newPass;
-  data.recoveryCode = generateCode(); // naya code, purana invalid
-  saveAuth(data);
-
-  document.getElementById("reset-form").reset();
-  setMsg("reset-msg", "Password reset ho gaya! Ab login karein.", "success");
-});
-
-// ---------- Change Password ----------
-document.getElementById("change-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const oldPass = document.getElementById("old-pass").value;
-  const newPass = document.getElementById("new-pass").value;
-  const data = loadAuth();
-
-  if (oldPass !== data.password) {
-    setMsg("change-msg", "Purana password galat hai.", "error");
-    return;
-  }
-  if (newPass.length < 6) {
-    setMsg("change-msg", "Naya password kam se kam 6 characters ka hona chahiye.", "error");
-    return;
-  }
-
-  data.password = newPass;
-  saveAuth(data);
-  document.getElementById("change-form").reset();
-  setMsg("change-msg", "Password update ho gaya.", "success");
-});
-
-// ---------- Recovery Code Regenerate ----------
-document.getElementById("regen-code").addEventListener("click", () => {
-  const data = loadAuth();
-  data.recoveryCode = generateCode();
-  saveAuth(data);
-  renderRecoveryCode();
-});
-
-// ---------- Logout ----------
-document.getElementById("logout-btn").addEventListener("click", () => {
-  sessionStorage.removeItem(SESSION_KEY);
-  showScreen("login-screen");
-});
-
-init();
